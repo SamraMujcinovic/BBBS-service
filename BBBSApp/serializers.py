@@ -141,7 +141,7 @@ class CoordinatorSerializer(BulkSerializerMixin, serializers.ModelSerializer):
     def validate(self, data):
         validateField(data, "coordinator_organisation")
         validateField(data, "coordinator_city")
-        if data["reflection"] and len(data["reflection"].split()) > 100:
+        if data.get("reflection") and len(data.get("reflection").split()) > 100:
             raise serializers.ValidationError("Maksimalno 100 riječi.")
 
         return data
@@ -248,7 +248,7 @@ class VolunteerSerializer(serializers.ModelSerializer):
         employment_status = validated_data["employment_status"]
         good_conduct_certificate = validated_data["good_conduct_certificate"]
         status = validated_data["status"]
-        reflection = validated_data["reflection"]
+        reflection = validated_data.get("reflection")
 
         new_volunteer = Volunteer.objects.create(
             user=new_user,
@@ -303,7 +303,7 @@ class VolunteerSerializer(serializers.ModelSerializer):
         instance.employment_status = validated_data["employment_status"]
         instance.good_conduct_certificate = validated_data["good_conduct_certificate"]
         instance.status = validated_data["status"]
-        instance.reflection = validated_data["reflection"]
+        instance.reflection = validated_data.get("reflection")
 
         current_user = self.context["request"].user
         if isUserAdmin(current_user):
@@ -413,7 +413,7 @@ class ChildSerializer(serializers.ModelSerializer):
                 {"mentoring_reason": "To many options selected"}
             )
 
-        if data["reflection"] and len(data["reflection"].split()) > 100:
+        if data.get("reflection") and len(data.get("reflection").split()) > 100:
             raise serializers.ValidationError("Maksimalno 100 riječi.")
 
         return data
@@ -507,7 +507,7 @@ class ChildSerializer(serializers.ModelSerializer):
         instance.passive_pup = validated_data["passive_pup"]
         instance.child_potential = validated_data["child_potential"]
         instance.something_else = validated_data["something_else"]
-        instance.reflection = validated_data["reflection"]
+        instance.reflection = validated_data.get("reflection")
 
         # set coordinator
         current_user = self.context["request"].user
