@@ -43,5 +43,6 @@ urlpatterns = [
     path("forms/totals", views.FormsTotalHoursSumView.as_view(), name="forms_total_hours"),
     path("forms/download", views.FormsExcelView.as_view(), name="forms_excel_download"),
     path("volunteers/download", views.VolunteersExcelView.as_view(), name="volunteers_excel_download"),
-    path("childs/download", views.ChildsExcelView.as_view(), name="childs_excel_download")
+    path("childs/download", views.ChildsExcelView.as_view(), name="childs_excel_download"),
+    path("bills/download", views.BillsExcelView.as_view(), name="bills_excel_download")
 ]

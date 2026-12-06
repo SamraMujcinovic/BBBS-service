@@ -758,7 +758,7 @@ class FormsExcelView(APIView):
 
     def get(self, request):
         data = filter_accessible_forms(self.request.user, self.request.GET)
-        return excel_file_generation(data, "forms", fill_rows_in_forms_excel, 10, getFormsExcelFileName(self.request.GET))
+        return excel_file_generation(data, "forms", fill_rows_in_forms_excel, 11, getFormsExcelFileName(self.request.GET))
 
 
 
@@ -778,6 +778,24 @@ class ChildsExcelView(APIView):
     def get(self, request):
         data = get_accessible_childs(self.request.user, self.request.GET)
         return excel_file_generation(data, "childs", fill_rows_in_childs_excel, 20, getChildsExcelFileName(self.request.GET))
+
+
+class BillsExcelView(APIView):
+    authentication_classes = [JWTAuthentication]
+    permission_classes = (IsAdmin,)
+
+    def get(self, request):
+        params = request.query_params
+        data = filter_bills(params)
+        filename = f"Racuni_{params.get('startDate', '')}_{params.get('endDate', '')}"
+
+        return excel_file_generation(
+            data,
+            "bills",
+            fill_rows_in_bills_excel,
+            6,
+            filename,
+        )
 
 
 def excel_file_generation(data, template_name, function, number_of_columns, file_name):
@@ -897,7 +915,10 @@ def fill_rows_in_forms_excel(sheet, row, row_idx, date_style):
     places = "; ".join([place.name for place in row.place.all()]) if row.place.all() else ""
     activities = "; ".join([activity.name for activity in row.activities.all()]) if row.activities.all() else ""
     description = row.description if row.description is not None else ""
-
+    bills = "; ".join(
+        f"{bill.place}: {bill.amount}KM"
+        for bill in row.bills.all()
+    )
     # Populate the template rows with data
     sheet.cell(row=row_idx, column=1).value = volunteer_name
     sheet.cell(row=row_idx, column=2).value = organisation_name
@@ -909,6 +930,7 @@ def fill_rows_in_forms_excel(sheet, row, row_idx, date_style):
     sheet.cell(row=row_idx, column=7).value = places
     sheet.cell(row=row_idx, column=8).value = activities
     sheet.cell(row=row_idx, column=9).value = description
+    sheet.cell(row=row_idx, column=10).value = bills
 
 
 
@@ -1038,6 +1060,28 @@ def getChildsExcelFileName(filters):
     return replace_special_characters(filename) + ".xlsx"
 
 
+def fill_rows_in_bills_excel(sheet, row, row_idx, date_style):
+    volunteer = row.form.volunteer
+    user = volunteer.user
+    volunteer_name = f"{user.first_name} {user.last_name}".strip()
+
+    organisation = volunteer.volunteer_organisation.first()
+    organisation_name = organisation.name if organisation else ""
+
+    sheet.cell(row=row_idx, column=1).value = row.place
+
+    date_cell = sheet.cell(row=row_idx, column=2)
+    date_cell.value = row.form.date
+    date_cell.style = date_style
+
+    sheet.cell(row=row_idx, column=3).value = volunteer_name
+    sheet.cell(row=row_idx, column=4).value = organisation_name
+
+    amount_cell = sheet.cell(row=row_idx, column=5)
+    amount_cell.value = row.amount
+    amount_cell.number_format = "0.00"
+
+
 class BillListView(viewsets.ModelViewSet):
     """
     Pregled svih računa, sa filterom po datumu forme i po volonteru.
@@ -1053,39 +1097,12 @@ class BillListView(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        qs = Bill.objects.all()
-
-        # LIST ONLY filter (ne dira DELETE / RETRIEVE)
         if self.action == "list":
-            start_date = self.request.GET.get("startDate")
-            end_date = self.request.GET.get("endDate")
-
-            # Obavezna oba datuma samo za list
-            if not start_date or not end_date:
-                return Bill.objects.none()
-
-            qs = qs.filter(
-                form__date__gte=start_date,
-                form__date__lte=end_date
+            return filter_bills(self.request.query_params).prefetch_related(
+                "form__volunteer__volunteer_organisation",
             )
 
-            # Opcioni filter po volonteru
-            volunteer_id = self.request.GET.get("volunteerFilter")
-            if volunteer_id:
-                qs = qs.filter(form__volunteer__id=volunteer_id)
-
-            organization_id = self.request.GET.get("organisationFilter")
-            if organization_id:
-                qs = qs.filter(form__volunteer__volunteer_organisation__id=organization_id)
-
-            qs = qs.select_related(
-                "form",
-                "form__volunteer",
-            ).prefetch_related(
-                "form__volunteer__volunteer_organisation",
-            ).order_by("form__date")
-
-        return qs
+        return Bill.objects.all()
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
@@ -1100,3 +1117,27 @@ class BillListView(viewsets.ModelViewSet):
             "results": serializer.data,
             "total_amount": total_amount
         })
+
+def filter_bills(params):
+    start_date = params.get("startDate")
+    end_date = params.get("endDate")
+
+    if not start_date or not end_date:
+        return Bill.objects.none()
+
+    qs = Bill.objects.filter(
+        form__date__gte=start_date,
+        form__date__lte=end_date,
+    )
+
+    volunteer_id = params.get("volunteerFilter")
+    if volunteer_id:
+        qs = qs.filter(form__volunteer__id=volunteer_id)
+
+    organisation_id = params.get("organisationFilter")
+    if organisation_id:
+        qs = qs.filter(
+            form__volunteer__volunteer_organisation__id=organisation_id,
+        )
+
+    return qs.select_related("form", "form__volunteer").order_by("form__date")
